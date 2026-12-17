@@ -3,6 +3,8 @@
 #include <godot_cpp/templates/hash_map.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
 #include <godot_cpp/classes/bit_map.hpp>
+#include <godot_cpp/classes/json.hpp>
+#include <godot_cpp/classes/marshalls.hpp>
 
 using namespace godot;
 
@@ -19,10 +21,15 @@ const int CHUNK_SHAPE_MASK = 11;
 void BoardshapesData::_bind_methods()
 {
   ClassDB::bind_method(D_METHOD("get_version"), &BoardshapesData::get_version);
+  ClassDB::bind_method(D_METHOD("get_error_message"), &BoardshapesData::get_error_message);
   ClassDB::bind_method(D_METHOD("get_shapes"), &BoardshapesData::get_shapes);
   ClassDB::bind_method(D_METHOD("load_from_binary", "data"), &BoardshapesData::load_from_binary);
+  ClassDB::bind_method(D_METHOD("load_from_json", "json"), &BoardshapesData::load_from_json);
+  ClassDB::bind_method(D_METHOD("load_from_dict", "dict"), &BoardshapesData::load_from_dict);
+  ClassDB::bind_method(D_METHOD("save_to_binary"), &BoardshapesData::save_to_binary);
 
   ADD_PROPERTY(PropertyInfo(Variant::STRING, "version"), "", "get_version");
+  ADD_PROPERTY(PropertyInfo(Variant::STRING, "error_message"), "", "get_error_message");
   ADD_PROPERTY(
       PropertyInfo(
           Variant::ARRAY,
@@ -36,12 +43,17 @@ String BoardshapesData::get_version()
   return version;
 }
 
+String BoardshapesData::get_error_message()
+{
+  return error_message;
+}
+
 TypedArray<ShapeData> BoardshapesData::get_shapes()
 {
   return shapes;
 }
 
-void BoardshapesData::load_from_binary(PackedByteArray data)
+void BoardshapesData::load_from_binary(const PackedByteArray &data)
 {
   int64_t size = data.size();
   ERR_FAIL_COND_MSG(size == 0, "Data array provided is empty.");
@@ -341,6 +353,187 @@ void BoardshapesData::load_from_binary(PackedByteArray data)
   {
     shapes[i] = iMap->value;
   }
+}
+
+// wip
+PackedByteArray BoardshapesData::save_to_binary()
+{
+  PackedByteArray data{};
+
+  // HashMap<uint32_t>
+
+  // figure out space to allocate
+  {
+    size_t n = 0;
+
+    // version chunk
+    n += 1 + version.length();
+
+    //
+  }
+
+  // version chunk
+
+  return data;
+}
+
+Error BoardshapesData::load_from_json(const String &json)
+{
+  Ref<JSON> parser = memnew(JSON);
+
+  Error err = parser->parse(json);
+  if (err != OK)
+  {
+    error_message = parser->get_error_message();
+    return err;
+  }
+
+  Variant data = parser->get_data();
+
+  if (data.get_type() != Variant::DICTIONARY)
+  {
+    error_message = "data was not a json object";
+    return ERR_PARSE_ERROR;
+  }
+
+  return load_from_dict(data);
+}
+
+Error BoardshapesData::load_from_dict(const Dictionary &dict)
+{
+  Variant versionVariant = dict.get("version", nullptr);
+  if (versionVariant.get_type() != Variant::STRING)
+  {
+    error_message = "version was not a string";
+    return ERR_PARSE_ERROR;
+  }
+
+  version = versionVariant;
+
+  shapes = TypedArray<ShapeData>{};
+
+  Variant shapeDictsVariant = dict.get("shapes", nullptr);
+  if (shapeDictsVariant.get_type() != Variant::ARRAY)
+  {
+    error_message = "shapes was not an array";
+    return ERR_PARSE_ERROR;
+  }
+
+  Array shapeDicts = shapeDictsVariant;
+  shapes.resize(shapeDicts.size());
+
+  for (size_t i = 0; i < shapeDicts.size(); i++)
+  {
+    Variant shapeDictVariant = shapeDicts[i];
+    if (shapeDictVariant.get_type() != Variant::DICTIONARY)
+    {
+      error_message = vformat("shapes[%d] is not an object", i);
+      return ERR_PARSE_ERROR;
+    }
+
+    Dictionary shapeDict = shapeDictVariant;
+
+    Variant numberVariant = shapeDict.get("number", nullptr);
+    if (numberVariant.get_type() != Variant::FLOAT)
+    {
+      error_message = vformat("shapes[%d] does not have a valid number", i);
+      return ERR_PARSE_ERROR;
+    }
+
+    Variant cornerXVariant = shapeDict.get("cornerX", nullptr);
+    Variant cornerYVariant = shapeDict.get("cornerY", nullptr);
+    if (cornerXVariant.get_type() != Variant::FLOAT || cornerYVariant.get_type() != Variant::FLOAT)
+    {
+      error_message = vformat("shapes[%d] does not have a valid corner", i);
+      return ERR_PARSE_ERROR;
+    }
+
+    Variant pathVariant = shapeDict.get("path", nullptr);
+    if (pathVariant.get_type() != Variant::ARRAY)
+    {
+      error_message = vformat("shapes[%d] does not an array for a path", i);
+      return ERR_PARSE_ERROR;
+    }
+
+    Array path = pathVariant;
+    if (path.size() % 2 != 0)
+    {
+      error_message = vformat("shapes[%d] has a path with an uneven length", i);
+      return ERR_PARSE_ERROR;
+    }
+
+    Ref<ShapeData> shape = memnew(ShapeData);
+    PackedVector2Array &vectorPath = shape->path;
+
+    vectorPath.resize(path.size() >> 1);
+    for (size_t j = 0; j < path.size(); j += 2)
+    {
+      Variant xVariant = path[j];
+      Variant yVariant = path[j + 1];
+      if (xVariant.get_type() != Variant::FLOAT || yVariant.get_type() != Variant::FLOAT)
+      {
+        error_message = vformat("shapes[%d] does not have a valid point at path[%d]", i, j);
+        return ERR_PARSE_ERROR;
+      }
+
+      vectorPath[j >> 1] = Vector2(xVariant, yVariant);
+    }
+
+    Variant colorDictVariant = shapeDict.get("color", nullptr);
+    if (colorDictVariant.get_type() != Variant::DICTIONARY)
+    {
+      error_message = vformat("shapes[%d] does not have a valid color", i);
+      return ERR_PARSE_ERROR;
+    }
+
+    Dictionary colorDict = colorDictVariant;
+    Variant colorRVariant = colorDict.get("R", nullptr);
+    Variant colorGVariant = colorDict.get("G", nullptr);
+    Variant colorBVariant = colorDict.get("B", nullptr);
+    Variant colorAVariant = colorDict.get("A", nullptr);
+    if (
+        colorRVariant.get_type() != Variant::FLOAT && colorGVariant.get_type() != Variant::FLOAT && colorBVariant.get_type() != Variant::FLOAT && colorAVariant.get_type() != Variant::FLOAT)
+    {
+      error_message = vformat("shapes[%d] does not have valid RGBA components for color", i);
+      return ERR_PARSE_ERROR;
+    }
+
+    Variant colorStringVariant = shapeDict.get("colorString", nullptr);
+    if (colorStringVariant.get_type() != Variant::STRING)
+    {
+      error_message = vformat("shapes[%d] does not have a color string", i);
+      return ERR_PARSE_ERROR;
+    }
+
+    Variant imageBase64Variant = shapeDict.get("image", nullptr);
+    if (imageBase64Variant.get_type() != Variant::STRING)
+    {
+      error_message = vformat("shapes[%d] does not have a base64 image string", i);
+      return ERR_PARSE_ERROR;
+    }
+
+    auto imageBytes = Marshalls::get_singleton()->base64_to_raw(imageBase64Variant);
+
+    shape->image = Ref<Image>(memnew(Image));
+    Ref<Image> &image = shape->image;
+
+    Error err = image->load_png_from_buffer(imageBytes);
+    if (err != OK)
+    {
+      error_message = vformat("shapes[%d] does not have a valid image", i);
+      return err;
+    }
+
+    shape->number = numberVariant;
+    shape->corner = Vector2(cornerXVariant, cornerYVariant);
+    shape->color = Color(static_cast<float>(colorRVariant) / 255.0, static_cast<float>(colorGVariant) / 255.0, static_cast<float>(colorBVariant) / 255.0, static_cast<float>(colorAVariant) / 255.0);
+    shape->color_string = colorStringVariant;
+
+    shapes[i] = shape;
+  }
+
+  error_message = String{};
+  return OK;
 }
 
 BoardshapesData::BoardshapesData()

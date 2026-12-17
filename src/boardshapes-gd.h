@@ -44,6 +44,7 @@ namespace godot
 
   private:
     String version;
+    String error_message;
     TypedArray<ShapeData> shapes;
 
   protected:
@@ -53,7 +54,11 @@ namespace godot
     BoardshapesData();
     ~BoardshapesData();
     String get_version();
+    String get_error_message();
     TypedArray<ShapeData> get_shapes();
-    void load_from_binary(PackedByteArray data);
+    void load_from_binary(const PackedByteArray &data);
+    Error load_from_json(const String &json);
+    Error load_from_dict(const Dictionary &dict);
+    PackedByteArray BoardshapesData::save_to_binary();
   };
 }
