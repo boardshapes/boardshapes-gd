@@ -36,6 +36,7 @@ compile_commands.json
 *.idb
 *.exp
 *.dll
+*.wasm
 
 # Other stuff
 *.log
