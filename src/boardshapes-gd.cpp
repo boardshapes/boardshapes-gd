@@ -36,7 +36,7 @@ String BoardshapesData::get_version()
   return version;
 }
 
-TypedArray<Ref<ShapeData>> BoardshapesData::get_shapes()
+TypedArray<ShapeData> BoardshapesData::get_shapes()
 {
   return shapes;
 }
@@ -332,7 +332,7 @@ void BoardshapesData::load_from_binary(PackedByteArray data)
     }
   }
 
-  shapes = TypedArray<Ref<ShapeData>>{};
+  shapes = TypedArray<ShapeData>{};
   shapes.resize(shapesMap.size());
 
   auto iMap = shapesMap.begin();

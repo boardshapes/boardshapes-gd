@@ -38,16 +38,13 @@ namespace godot
     friend class BoardshapesData;
   };
 
-  MAKE_TYPED_ARRAY(Ref<ShapeData>, Variant::OBJECT)
-  MAKE_TYPED_ARRAY_INFO(Ref<ShapeData>, Variant::OBJECT)
-
   class BoardshapesData : public RefCounted
   {
     GDCLASS(BoardshapesData, RefCounted)
 
   private:
     String version;
-    TypedArray<Ref<ShapeData>> shapes;
+    TypedArray<ShapeData> shapes;
 
   protected:
     static void _bind_methods();
@@ -56,7 +53,7 @@ namespace godot
     BoardshapesData();
     ~BoardshapesData();
     String get_version();
-    TypedArray<Ref<ShapeData>> get_shapes();
+    TypedArray<ShapeData> get_shapes();
     void load_from_binary(PackedByteArray data);
   };
 }

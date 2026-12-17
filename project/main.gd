@@ -8,10 +8,22 @@ func _ready():
 	var data = FileAccess.get_file_as_bytes("res://output.bshapes")
 	var start = Time.get_ticks_msec()
 	bs.load_from_binary(data)
-	print("Time elapsed: %dus" % (Time.get_ticks_msec() - start))
+	print("Time elapsed: %dms" % (Time.get_ticks_msec() - start))
 	print(bs.version)
 	print(bs.shapes.size())
-	for shape in bs.shapes:
-		print(shape.number)
-		print(shape.color_string)
+	print(bs.shapes.get_typed_class_name())
 	
+	await get_tree().create_timer(1.0).timeout
+	
+	get_tree().quit()
+	
+	#for shape in bs.shapes:
+		#print(shape.corner)
+	#var zipper = ZIPPacker.new()
+	#zipper.open("res://result.zip", ZIPPacker.APPEND_CREATE)
+	#for shape in bs.shapes:
+		#var img = (shape.image as Image)
+		#zipper.start_file("%d.png" % shape.number)
+		#zipper.write_file(img.save_png_to_buffer())
+		#zipper.close_file()
+	#zipper.close()
