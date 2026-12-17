@@ -43,17 +43,22 @@ TypedArray<Ref<ShapeData>> BoardshapesData::get_shapes()
 
 void BoardshapesData::load_from_binary(PackedByteArray data)
 {
-  ERR_FAIL_COND_MSG(data[0] != CHUNK_VERSION, "Boardshapes data without an initial VERSION chunk is unsupported.");
+  int64_t size = data.size();
+  ERR_FAIL_COND_MSG(size == 0, "Data array provided is empty.");
+
+  // https://docs.godotengine.org/en/stable/tutorials/scripting/cpp/core_types.html#data-access
+  const uint8_t *data_ptr = data.ptr();
+
+  ERR_FAIL_COND_MSG(data_ptr[0] != CHUNK_VERSION, "Boardshapes data without an initial VERSION chunk is unsupported.");
 
   int64_t pos = 0;
-  int64_t size = data.size();
   HashMap<Color, String> colorTable{};
   HashMap<uint32_t, Ref<ShapeData>> shapesMap{};
   HashMap<uint32_t, Ref<BitMap>> shapeMasks{};
 
   while (pos < size)
   {
-    uint8_t chunkNumber = data[pos++];
+    uint8_t chunkNumber = data_ptr[pos++];
 
     switch (chunkNumber)
     {
@@ -78,7 +83,7 @@ void BoardshapesData::load_from_binary(PackedByteArray data)
       for (size_t i = 0; i < nColors; i++)
       {
         ERR_FAIL_INDEX_MSG(pos + 4, size, "Color table chunk not large enough.");
-        Color color{data[pos] / 255.0f, data[pos + 1] / 255.0f, data[pos + 2] / 255.0f, data[pos + 3] / 255.0f};
+        Color color{data_ptr[pos] / 255.0f, data_ptr[pos + 1] / 255.0f, data_ptr[pos + 2] / 255.0f, data_ptr[pos + 3] / 255.0f};
 
         pos += 4;
         int64_t stringEnd = data.find(0, pos);
@@ -143,7 +148,7 @@ void BoardshapesData::load_from_binary(PackedByteArray data)
       case CHUNK_SHAPE_COLOR:
       {
         ERR_FAIL_INDEX_MSG(pos + 3, size, "Shape color chunk not large enough.");
-        Color color{data[pos] / 255.0f, data[pos + 1] / 255.0f, data[pos + 2] / 255.0f, data[pos + 3] / 255.0f};
+        Color color{data_ptr[pos] / 255.0f, data_ptr[pos + 1] / 255.0f, data_ptr[pos + 2] / 255.0f, data_ptr[pos + 3] / 255.0f};
         shape->color = color;
         pos += 4;
       }
@@ -175,7 +180,7 @@ void BoardshapesData::load_from_binary(PackedByteArray data)
         uint16_t maskWidth = GET_BIG_ENDIAN_UINT16(data, pos);
         ERR_FAIL_COND_MSG(maskWidth == 0, "Shape mask width is 0 which is not valid.");
 
-        bool filled = data[pos + 2] != 0;
+        bool filled = data_ptr[pos + 2] != 0;
         pos += 3;
 
         int64_t chunkEnd = data.find(0, pos);
@@ -184,14 +189,13 @@ void BoardshapesData::load_from_binary(PackedByteArray data)
 
         if (chunkEnd > pos)
         {
-          LocalVector<size_t> runLengths;
+          LocalVector<size_t> runLengths{};
           runLengths.reserve(chunkEnd - pos);
 
           for (; pos < chunkEnd; pos++)
           {
-            uint8_t b1 = data[pos];
+            uint8_t b1 = data_ptr[pos];
 
-            uint8_t a = b1 & 0b10000000;
             if ((b1 & 0b10000000) == 0)
             {
               runLengths.push_back(b1 & 0b01111111);
@@ -201,7 +205,7 @@ void BoardshapesData::load_from_binary(PackedByteArray data)
             pos++;
             ERR_FAIL_INDEX_MSG(pos, chunkEnd, "Shape mask chunk does not contain valid var-ints.");
 
-            uint8_t b2 = data[pos];
+            uint8_t b2 = data_ptr[pos];
             if ((b2 & 0b10000000) == 0)
             {
               runLengths.push_back(((b2 & 0b01111111) << 7) | b1 & 0b01111111);
@@ -211,7 +215,7 @@ void BoardshapesData::load_from_binary(PackedByteArray data)
             pos++;
             ERR_FAIL_INDEX_MSG(pos, chunkEnd, "Shape mask chunk does not contain valid var-ints.");
 
-            uint8_t b3 = data[pos];
+            uint8_t b3 = data_ptr[pos];
             if ((b3 & 0b10000000) == 0)
             {
               runLengths.push_back(((b3 & 0b01111111) << 14) | ((b2 & 0b01111111) << 7) | b1 & 0b01111111);
@@ -221,7 +225,7 @@ void BoardshapesData::load_from_binary(PackedByteArray data)
             pos++;
             ERR_FAIL_INDEX_MSG(pos, chunkEnd, "Shape mask chunk does not contain valid var-ints.");
 
-            uint8_t b4 = data[pos];
+            uint8_t b4 = data_ptr[pos];
             runLengths.push_back(((b4 & 0b01111111) << 21) | ((b3 & 0b01111111) << 14) | ((b2 & 0b01111111) << 7) | b1 & 0b01111111);
             ERR_FAIL_COND_MSG((b4 & 0b10000000) != 0, "Shape mask chunk contains a var-int that is too large.");
           }
