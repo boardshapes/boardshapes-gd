@@ -11,6 +11,24 @@ using namespace godot;
 #define GET_BIG_ENDIAN_UINT32(arr, i) (arr[i] << 24) | (arr[i + 1] << 16) | (arr[i + 2] << 8) | arr[i + 3]
 #define GET_BIG_ENDIAN_UINT16(arr, i) (arr[i] << 8) | arr[i + 1]
 
+#define FAIL_PARSE(message) \
+  error_message = message;  \
+  return ERR_PARSE_ERROR;
+
+#define FAIL_PARSE_COND(cond, message) \
+  if (cond)                            \
+  {                                    \
+    error_message = message;           \
+    return ERR_PARSE_ERROR;            \
+  }
+
+#define FAIL_PARSE_INDEX(index, size, message) \
+  if ((index) < 0 || (index) >= (size))        \
+  {                                            \
+    error_message = message;                   \
+    return ERR_PARSE_ERROR;                    \
+  }
+
 const int CHUNK_VERSION = 0;
 const int CHUNK_COLOR_TABLE = 2;
 const int CHUNK_SHAPE_GEOMETRY = 8;
@@ -53,15 +71,15 @@ TypedArray<ShapeData> BoardshapesData::get_shapes()
   return shapes;
 }
 
-void BoardshapesData::load_from_binary(const PackedByteArray &data)
+Error BoardshapesData::load_from_binary(const PackedByteArray &data)
 {
   int64_t size = data.size();
-  ERR_FAIL_COND_MSG(size == 0, "Data array provided is empty.");
+  FAIL_PARSE_COND(size == 0, "Data array provided is empty.");
 
   // https://docs.godotengine.org/en/stable/tutorials/scripting/cpp/core_types.html#data-access
   const uint8_t *data_ptr = data.ptr();
 
-  ERR_FAIL_COND_MSG(data_ptr[0] != CHUNK_VERSION, "Boardshapes data without an initial VERSION chunk is unsupported.");
+  FAIL_PARSE_COND(data_ptr[0] != CHUNK_VERSION, "Boardshapes data without an initial VERSION chunk is unsupported.");
 
   int64_t pos = 0;
   HashMap<Color, String> colorTable{};
@@ -78,8 +96,8 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
     {
       int64_t stringEnd = data.find(0, pos);
 
-      ERR_FAIL_COND_MSG(stringEnd == -1, "Version string is not null-terminated.");
-      ERR_FAIL_COND(stringEnd < pos || stringEnd >= size);
+      FAIL_PARSE_COND(stringEnd == -1, "Version string is not null-terminated.");
+      FAIL_PARSE_COND(stringEnd < pos || stringEnd >= size, "An unknown error occurred while parsing version data.");
 
       version = data.slice(pos, stringEnd).get_string_from_utf8();
 
@@ -88,19 +106,19 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
     break;
     case CHUNK_COLOR_TABLE:
     {
-      ERR_FAIL_INDEX_MSG(pos + 3, size, "Color table chunk not large enough.");
+      FAIL_PARSE_INDEX(pos + 3, size, "Color table chunk not large enough.");
       uint32_t nColors = GET_BIG_ENDIAN_UINT32(data, pos);
 
       pos += 4;
       for (size_t i = 0; i < nColors; i++)
       {
-        ERR_FAIL_INDEX_MSG(pos + 4, size, "Color table chunk not large enough.");
+        FAIL_PARSE_INDEX(pos + 4, size, "Color table chunk not large enough.");
         Color color{data_ptr[pos] / 255.0f, data_ptr[pos + 1] / 255.0f, data_ptr[pos + 2] / 255.0f, data_ptr[pos + 3] / 255.0f};
 
         pos += 4;
         int64_t stringEnd = data.find(0, pos);
-        ERR_FAIL_COND_MSG(stringEnd == -1, "Color name string is not null-terminated.");
-        ERR_FAIL_COND(stringEnd < pos || stringEnd >= size);
+        FAIL_PARSE_COND(stringEnd == -1, "Color name string is not null-terminated.");
+        FAIL_PARSE_COND(stringEnd < pos || stringEnd >= size, "An unknown error occurred while parsing color names.");
 
         String colorName = data.slice(pos, stringEnd).get_string_from_utf8();
         colorTable.insert(color, colorName);
@@ -113,7 +131,7 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
     case CHUNK_SHAPE_IMAGE:
     case CHUNK_SHAPE_MASK:
     {
-      ERR_FAIL_INDEX_MSG(pos + 4, size, "Shape chunk not large enough.");
+      FAIL_PARSE_INDEX(pos + 4, size, "Shape chunk not large enough.");
 
       uint32_t shapeNumber = GET_BIG_ENDIAN_UINT32(data, pos);
 
@@ -135,7 +153,7 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
       {
       case CHUNK_SHAPE_GEOMETRY:
       {
-        ERR_FAIL_INDEX_MSG(pos + 7, size, "Shape geometry chunk not large enough.");
+        FAIL_PARSE_INDEX(pos + 7, size, "Shape geometry chunk not large enough.");
 
         uint16_t cornerX = GET_BIG_ENDIAN_UINT16(data, pos);
         uint16_t cornerY = GET_BIG_ENDIAN_UINT16(data, pos + 2);
@@ -144,7 +162,7 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
         shape->corner = Vector2(cornerX, cornerY);
 
         pos += 8;
-        ERR_FAIL_INDEX_MSG((pos - 1) + 4 * nVertices, size, "Shape geometry chunk not large enough for all shapes.");
+        FAIL_PARSE_INDEX((pos - 1) + 4 * nVertices, size, "Shape geometry chunk not large enough for all shapes.");
 
         PackedVector2Array path{};
         path.resize(nVertices);
@@ -159,7 +177,7 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
       break;
       case CHUNK_SHAPE_COLOR:
       {
-        ERR_FAIL_INDEX_MSG(pos + 3, size, "Shape color chunk not large enough.");
+        FAIL_PARSE_INDEX(pos + 3, size, "Shape color chunk not large enough.");
         Color color{data_ptr[pos] / 255.0f, data_ptr[pos + 1] / 255.0f, data_ptr[pos + 2] / 255.0f, data_ptr[pos + 3] / 255.0f};
         shape->color = color;
         pos += 4;
@@ -167,14 +185,14 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
       break;
       case CHUNK_SHAPE_IMAGE:
       {
-        ERR_FAIL_INDEX_MSG(pos + 3, size, "Shape image chunk not large enough.");
+        FAIL_PARSE_INDEX(pos + 3, size, "Shape image chunk not large enough.");
 
         uint32_t nBytes = GET_BIG_ENDIAN_UINT32(data, pos);
         pos += 4;
 
         if (nBytes > 0)
         {
-          ERR_FAIL_INDEX_MSG((pos - 1) + nBytes, size, "Shape image chunk not large enough.");
+          FAIL_PARSE_INDEX((pos - 1) + nBytes, size, "Shape image chunk not large enough.");
 
           Ref<Image> image = memnew(Image);
 
@@ -188,16 +206,16 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
       break;
       case CHUNK_SHAPE_MASK:
       {
-        ERR_FAIL_INDEX_MSG(pos + 2, size, "Shape mask chunk not large enough.");
+        FAIL_PARSE_INDEX(pos + 2, size, "Shape mask chunk not large enough.");
         uint16_t maskWidth = GET_BIG_ENDIAN_UINT16(data, pos);
-        ERR_FAIL_COND_MSG(maskWidth == 0, "Shape mask width is 0 which is not valid.");
+        FAIL_PARSE_COND(maskWidth == 0, "Shape mask width is 0 which is not valid.");
 
         bool filled = data_ptr[pos + 2] != 0;
         pos += 3;
 
         int64_t chunkEnd = data.find(0, pos);
-        ERR_FAIL_COND_MSG(chunkEnd == -1, "Shape mask chunk is not null-terminated.");
-        ERR_FAIL_COND(chunkEnd < pos || chunkEnd >= size);
+        FAIL_PARSE_COND(chunkEnd == -1, "Shape mask chunk is not null-terminated.");
+        FAIL_PARSE_COND(chunkEnd < pos || chunkEnd >= size, "An unknown error occurred while parsing shape masks.");
 
         if (chunkEnd > pos)
         {
@@ -215,7 +233,7 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
             }
 
             pos++;
-            ERR_FAIL_INDEX_MSG(pos, chunkEnd, "Shape mask chunk does not contain valid var-ints.");
+            FAIL_PARSE_INDEX(pos, chunkEnd, "Shape mask chunk does not contain valid var-ints.");
 
             uint8_t b2 = data_ptr[pos];
             if ((b2 & 0b10000000) == 0)
@@ -225,7 +243,7 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
             }
 
             pos++;
-            ERR_FAIL_INDEX_MSG(pos, chunkEnd, "Shape mask chunk does not contain valid var-ints.");
+            FAIL_PARSE_INDEX(pos, chunkEnd, "Shape mask chunk does not contain valid var-ints.");
 
             uint8_t b3 = data_ptr[pos];
             if ((b3 & 0b10000000) == 0)
@@ -235,11 +253,11 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
             }
 
             pos++;
-            ERR_FAIL_INDEX_MSG(pos, chunkEnd, "Shape mask chunk does not contain valid var-ints.");
+            FAIL_PARSE_INDEX(pos, chunkEnd, "Shape mask chunk does not contain valid var-ints.");
 
             uint8_t b4 = data_ptr[pos];
             runLengths.push_back(((b4 & 0b01111111) << 21) | ((b3 & 0b01111111) << 14) | ((b2 & 0b01111111) << 7) | b1 & 0b01111111);
-            ERR_FAIL_COND_MSG((b4 & 0b10000000) != 0, "Shape mask chunk contains a var-int that is too large.");
+            FAIL_PARSE_COND((b4 & 0b10000000) != 0, "Shape mask chunk contains a var-int that is too large.");
           }
           pos++;
 
@@ -249,7 +267,7 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
             sum += runLength;
           }
 
-          ERR_FAIL_COND_MSG(sum % maskWidth != 0, "Shape mask width does not divide evenly into total number of pixels in mask.");
+          FAIL_PARSE_COND(sum % maskWidth != 0, "Shape mask width does not divide evenly into total number of pixels in mask.");
           size_t maskHeight = sum / maskWidth;
 
           size_t x{0}, y{0};
@@ -302,13 +320,13 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
       }
       break;
       default:
-        ERR_FAIL_MSG(vformat("Unknown chunk type %d", chunkNumber));
+        FAIL_PARSE(vformat("Unknown chunk type %d", chunkNumber));
         break;
       }
     }
     break;
     default:
-      ERR_FAIL_MSG(vformat("Unknown chunk type %d", chunkNumber));
+      FAIL_PARSE(vformat("Unknown chunk type %d", chunkNumber));
       break;
     }
   }
@@ -353,6 +371,9 @@ void BoardshapesData::load_from_binary(const PackedByteArray &data)
   {
     shapes[i] = iMap->value;
   }
+
+  error_message = String{};
+  return OK;
 }
 
 // wip
@@ -392,7 +413,7 @@ Error BoardshapesData::load_from_json(const String &json)
 
   if (data.get_type() != Variant::DICTIONARY)
   {
-    error_message = "data was not a json object";
+    error_message = "Data was not a JSON object.";
     return ERR_PARSE_ERROR;
   }
 
@@ -404,7 +425,7 @@ Error BoardshapesData::load_from_dict(const Dictionary &dict)
   Variant versionVariant = dict.get("version", nullptr);
   if (versionVariant.get_type() != Variant::STRING)
   {
-    error_message = "version was not a string";
+    error_message = "version was not a string.";
     return ERR_PARSE_ERROR;
   }
 
@@ -415,7 +436,7 @@ Error BoardshapesData::load_from_dict(const Dictionary &dict)
   Variant shapeDictsVariant = dict.get("shapes", nullptr);
   if (shapeDictsVariant.get_type() != Variant::ARRAY)
   {
-    error_message = "shapes was not an array";
+    error_message = "shapes was not an array.";
     return ERR_PARSE_ERROR;
   }
 
@@ -427,7 +448,7 @@ Error BoardshapesData::load_from_dict(const Dictionary &dict)
     Variant shapeDictVariant = shapeDicts[i];
     if (shapeDictVariant.get_type() != Variant::DICTIONARY)
     {
-      error_message = vformat("shapes[%d] is not an object", i);
+      error_message = vformat("shapes[%d] is not an object.", i);
       return ERR_PARSE_ERROR;
     }
 
@@ -436,7 +457,7 @@ Error BoardshapesData::load_from_dict(const Dictionary &dict)
     Variant numberVariant = shapeDict.get("number", nullptr);
     if (numberVariant.get_type() != Variant::FLOAT)
     {
-      error_message = vformat("shapes[%d] does not have a valid number", i);
+      error_message = vformat("shapes[%d] does not have a valid number.", i);
       return ERR_PARSE_ERROR;
     }
 
@@ -444,21 +465,21 @@ Error BoardshapesData::load_from_dict(const Dictionary &dict)
     Variant cornerYVariant = shapeDict.get("cornerY", nullptr);
     if (cornerXVariant.get_type() != Variant::FLOAT || cornerYVariant.get_type() != Variant::FLOAT)
     {
-      error_message = vformat("shapes[%d] does not have a valid corner", i);
+      error_message = vformat("shapes[%d] does not have a valid corner.", i);
       return ERR_PARSE_ERROR;
     }
 
     Variant pathVariant = shapeDict.get("path", nullptr);
     if (pathVariant.get_type() != Variant::ARRAY)
     {
-      error_message = vformat("shapes[%d] does not an array for a path", i);
+      error_message = vformat("shapes[%d] does not have an array for a path.", i);
       return ERR_PARSE_ERROR;
     }
 
     Array path = pathVariant;
     if (path.size() % 2 != 0)
     {
-      error_message = vformat("shapes[%d] has a path with an uneven length", i);
+      error_message = vformat("shapes[%d] has a path with an uneven length.", i);
       return ERR_PARSE_ERROR;
     }
 
@@ -472,7 +493,7 @@ Error BoardshapesData::load_from_dict(const Dictionary &dict)
       Variant yVariant = path[j + 1];
       if (xVariant.get_type() != Variant::FLOAT || yVariant.get_type() != Variant::FLOAT)
       {
-        error_message = vformat("shapes[%d] does not have a valid point at path[%d]", i, j);
+        error_message = vformat("shapes[%d] does not have a valid point at path[%d].", i, j);
         return ERR_PARSE_ERROR;
       }
 
@@ -482,7 +503,7 @@ Error BoardshapesData::load_from_dict(const Dictionary &dict)
     Variant colorDictVariant = shapeDict.get("color", nullptr);
     if (colorDictVariant.get_type() != Variant::DICTIONARY)
     {
-      error_message = vformat("shapes[%d] does not have a valid color", i);
+      error_message = vformat("shapes[%d] does not have a valid color.", i);
       return ERR_PARSE_ERROR;
     }
 
@@ -494,21 +515,21 @@ Error BoardshapesData::load_from_dict(const Dictionary &dict)
     if (
         colorRVariant.get_type() != Variant::FLOAT && colorGVariant.get_type() != Variant::FLOAT && colorBVariant.get_type() != Variant::FLOAT && colorAVariant.get_type() != Variant::FLOAT)
     {
-      error_message = vformat("shapes[%d] does not have valid RGBA components for color", i);
+      error_message = vformat("shapes[%d] does not have valid RGBA components for color.", i);
       return ERR_PARSE_ERROR;
     }
 
     Variant colorStringVariant = shapeDict.get("colorString", nullptr);
     if (colorStringVariant.get_type() != Variant::STRING)
     {
-      error_message = vformat("shapes[%d] does not have a color string", i);
+      error_message = vformat("shapes[%d] does not have a color string.", i);
       return ERR_PARSE_ERROR;
     }
 
     Variant imageBase64Variant = shapeDict.get("image", nullptr);
     if (imageBase64Variant.get_type() != Variant::STRING)
     {
-      error_message = vformat("shapes[%d] does not have a base64 image string", i);
+      error_message = vformat("shapes[%d] does not have a base64 image string.", i);
       return ERR_PARSE_ERROR;
     }
 
@@ -520,7 +541,7 @@ Error BoardshapesData::load_from_dict(const Dictionary &dict)
     Error err = image->load_png_from_buffer(imageBytes);
     if (err != OK)
     {
-      error_message = vformat("shapes[%d] does not have a valid image", i);
+      error_message = vformat("shapes[%d] does not have a valid image.", i);
       return err;
     }
 
@@ -601,3 +622,6 @@ Ref<Image> ShapeData::get_image()
 
 #undef GET_BIG_ENDIAN_UINT32
 #undef GET_BIG_ENDIAN_UINT16
+#undef FAIL_PARSE
+#undef FAIL_PARSE_COND
+#undef FAIL_PARSE_INDEX

@@ -4,7 +4,6 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
-#include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/classes/image.hpp>
 
@@ -56,7 +55,7 @@ namespace godot
     String get_version();
     String get_error_message();
     TypedArray<ShapeData> get_shapes();
-    void load_from_binary(const PackedByteArray &data);
+    Error load_from_binary(const PackedByteArray &data);
     Error load_from_json(const String &json);
     Error load_from_dict(const Dictionary &dict);
     PackedByteArray BoardshapesData::save_to_binary();
