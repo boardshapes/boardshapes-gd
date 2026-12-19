@@ -377,21 +377,85 @@ Error BoardshapesData::load_from_binary(const PackedByteArray &data)
   return OK;
 }
 
-// wip
 PackedByteArray BoardshapesData::save_to_binary()
 {
   PackedByteArray data{};
 
-  // HashMap<uint32_t>
+  auto versionBuffer = version.to_utf8_buffer();
+  HashMap<uint32_t, PackedByteArray> shapeMaskData{};
+  HashMap<String, Color> colorTable{};
 
   // figure out space to allocate
   {
     size_t n = 0;
 
-    // version chunk
-    n += 1 + version.length();
+    // version chunk: chunk id (1) + version string (version utf8 size) + null byte (1)
+    // = 2 static bytes + version utf8 size
+    n += 2 + versionBuffer.size();
 
-    //
+    for (size_t i = 0; i < shapes.size(); i++)
+    {
+      Ref<ShapeData> shape = shapes[i];
+
+      // you will use masks and you will like it
+      Ref<Image> image = shape->image;
+      bool prevFilled = image->get_pixel(0, 0).a > 0.0;
+      PackedByteArray maskData = prevFilled ? PackedByteArray{1} : PackedByteArray{0};
+
+      size_t runLength = 0;
+      int32_t w = image->get_width();
+      int32_t h = image->get_height();
+
+      for (size_t y = 0; y < h; y++)
+      {
+        for (size_t x = 0; x < w; x++)
+        {
+          bool filled = image->get_pixel(x, y).a > 0.0;
+
+          if (prevFilled == filled)
+          {
+            runLength++;
+          }
+          else
+          {
+            ERR_FAIL_COND_MSG(runLength < 1, "runLength should always be nonzero here");
+            ERR_FAIL_COND_MSG(runLength > 0xFFFFFFFF, "runLength should never be longer than 32 bits, what are you doing?");
+
+            for (; runLength > 0b01111111; runLength >>= 7)
+            {
+              maskData.append(0b10000000 | runLength);
+            }
+            maskData.append(runLength);
+
+            runLength = 1;
+            prevFilled = filled;
+          }
+        }
+      }
+
+      shapeMaskData[shape->number] = maskData;
+
+      // add the total byte size that this shape will require
+      //
+      // geometry chunk:
+      // chunk id (1) + shape number (4) + corner position (4)
+      // + number of vertices (4) + vertices (number of vertices * 4)
+      // = 13 static bytes + number of vertices * 4
+      //
+      // color chunk:
+      // chunk id (1) + shape number (4) + 32-bit RGBA color (4)
+      // = 9 static bytes
+      //
+      // mask chunk:
+      // chunk id (1) + shape number (4) + mask width (2)
+      // + starts filled byte (1 but included with mask data) + mask data (idk) + null byte (1)
+      // = 8 static bytes
+      //
+      // total: 30 static bytes + number of vertices * 4 + mask data length
+      n += 30 + (shape->path.size() << 2) + maskData.size();
+
+      // todo: color table thingy
+    }
   }
 
   // version chunk
