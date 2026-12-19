@@ -15,8 +15,9 @@ func _ready():
 	
 	await get_tree().create_timer(1.0).timeout
 	
+	var data2 = JSON.stringify(bs.to_json_dict())
+	
 	bs = BoardshapesData.new()
-	var data2 = FileAccess.get_file_as_string("res://output.jshapes")
 	var start2 = Time.get_ticks_msec()
 	var err = bs.load_from_json(data2)
 	if err != OK:

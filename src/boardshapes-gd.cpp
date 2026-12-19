@@ -44,6 +44,7 @@ void BoardshapesData::_bind_methods()
   ClassDB::bind_method(D_METHOD("load_from_binary", "data"), &BoardshapesData::load_from_binary);
   ClassDB::bind_method(D_METHOD("load_from_json", "json"), &BoardshapesData::load_from_json);
   ClassDB::bind_method(D_METHOD("load_from_dict", "dict"), &BoardshapesData::load_from_dict);
+  ClassDB::bind_method(D_METHOD("to_json_dict"), &BoardshapesData::to_json_dict);
   ClassDB::bind_method(D_METHOD("save_to_binary"), &BoardshapesData::save_to_binary);
 
   ADD_PROPERTY(PropertyInfo(Variant::STRING, "version"), "", "get_version");
@@ -557,6 +558,23 @@ Error BoardshapesData::load_from_dict(const Dictionary &dict)
   return OK;
 }
 
+Dictionary BoardshapesData::to_json_dict()
+{
+  Array shapeDicts{};
+  shapeDicts.resize(shapes.size());
+  for (size_t i = 0; i < shapes.size(); i++)
+  {
+    Ref<ShapeData> shape = shapes[i];
+    shapeDicts[i] = shape->to_json_dict();
+  }
+
+  Dictionary dict{};
+  dict["version"] = version;
+  dict["shapes"] = shapeDicts;
+
+  return dict;
+}
+
 BoardshapesData::BoardshapesData()
 {
 }
@@ -573,13 +591,14 @@ void godot::ShapeData::_bind_methods()
   ClassDB::bind_method(D_METHOD("get_color"), &ShapeData::get_color);
   ClassDB::bind_method(D_METHOD("get_color_string"), &ShapeData::get_color_string);
   ClassDB::bind_method(D_METHOD("get_image"), &ShapeData::get_image);
+  ClassDB::bind_method(D_METHOD("to_json_dict"), &ShapeData::to_json_dict);
 
   ADD_PROPERTY(PropertyInfo(Variant::INT, "number"), "", "get_number");
   ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "corner"), "", "get_corner");
   ADD_PROPERTY(PropertyInfo(Variant::PACKED_VECTOR2_ARRAY, "path"), "", "get_path");
   ADD_PROPERTY(PropertyInfo(Variant::COLOR, "color"), "", "get_color");
   ADD_PROPERTY(PropertyInfo(Variant::STRING, "color_string"), "", "get_color_string");
-  ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "image", PROPERTY_HINT_OBJECT_ID), "", "get_image");
+  ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "image"), "", "get_image");
 }
 
 ShapeData::ShapeData()
@@ -618,6 +637,36 @@ String ShapeData::get_color_string()
 Ref<Image> ShapeData::get_image()
 {
   return image;
+}
+
+Dictionary ShapeData::to_json_dict()
+{
+  PackedInt32Array intPath{};
+  intPath.resize(path.size() << 1);
+
+  for (size_t i = 0; i < path.size(); i++)
+  {
+    intPath[i << 1] = static_cast<int32_t>(path[i].x);
+    intPath[(i << 1) + 1] = static_cast<int32_t>(path[i].y);
+  }
+
+  Dictionary dict{};
+  dict["number"] = number;
+  dict["cornerX"] = corner.x;
+  dict["cornerY"] = corner.y;
+
+  Dictionary colorDict{};
+  colorDict["R"] = color.get_r8();
+  colorDict["G"] = color.get_g8();
+  colorDict["B"] = color.get_b8();
+  colorDict["A"] = color.get_a8();
+
+  dict["color"] = colorDict;
+  dict["colorString"] = color_string;
+  dict["path"] = intPath;
+  dict["image"] = Marshalls::get_singleton()->raw_to_base64(image->save_png_to_buffer());
+
+  return dict;
 }
 
 #undef GET_BIG_ENDIAN_UINT32

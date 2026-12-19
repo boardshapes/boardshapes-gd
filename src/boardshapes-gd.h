@@ -33,6 +33,7 @@ namespace godot
     Color get_color();
     String get_color_string();
     Ref<Image> get_image();
+    Dictionary to_json_dict();
 
     friend class BoardshapesData;
   };
@@ -58,6 +59,7 @@ namespace godot
     Error load_from_binary(const PackedByteArray &data);
     Error load_from_json(const String &json);
     Error load_from_dict(const Dictionary &dict);
+    Dictionary to_json_dict();
     PackedByteArray BoardshapesData::save_to_binary();
   };
 }
